@@ -218,6 +218,7 @@
   let editingGoalId = null;
   let selectedGoalKind = 'debt';
   let piggyModalMode = 'in';
+  let piggyLinkToBalance = true;
   let selectedCatColor = COLORS[2];
   let welcomeLang = state.lang;
   let welcomeCur = state.settings.currency;
@@ -368,15 +369,21 @@
     const allPiggyPlan = round2(paidPiggyPlan + unpaidPiggyPlan);
 
     const transferredToPiggy = round2(state.piggy.monthTransfers[mId] || 0);
+    let piggyManualNetOut = 0;
+    (state.piggy.history || []).forEach((h) => {
+      if (!h || !h.fromBalance || h.monthId !== mId) return;
+      if (h.kind === 'in') piggyManualNetOut = round2(piggyManualNetOut + parseNum(h.amount, 0));
+      else if (h.kind === 'out') piggyManualNetOut = round2(piggyManualNetOut - parseNum(h.amount, 0));
+    });
     const spentAll = round2(
       state.expenses
         .filter((e) => e.monthId === mId)
         .reduce((a, e) => a + parseNum(e.amount, 0), 0)
     );
 
-    // REAL BANK BALANCE ON HAND (reflects only actually received salary/incomes minus actually checked payments & spent expenses!)
+    // REAL BANK BALANCE ON HAND (reflects received salary/incomes minus checked payments, piggy movements & expenses!)
     const realBalance = round2(
-      receivedSalary + extraBudget - paidFixed - paidGoals - paidPiggyPlan - transferredToPiggy - spentAll
+      receivedSalary + extraBudget - paidFixed - paidGoals - paidPiggyPlan - transferredToPiggy - piggyManualNetOut - spentAll
     );
 
     // Obligations still waiting for a checkmark this month
@@ -384,7 +391,7 @@
 
     // AUTO-CALCULATED MONTHLY BUDGET FOR FOOD & LIVING (Zero sliders!)
     const plannedTotalIncome = round2(plannedSalary + extraBudget);
-    const monthlyLifeBudget = Math.max(0, round2(plannedTotalIncome - allFixed - allGoals - allPiggyPlan));
+    const monthlyLifeBudget = Math.max(0, round2(plannedTotalIncome - allFixed - allGoals - allPiggyPlan - transferredToPiggy - piggyManualNetOut));
     const lifeLeft = round2(monthlyLifeBudget - spentAll);
 
     // Dynamic daily allowance + traffic-light status
@@ -598,7 +605,6 @@
     document.getElementById('piggy-balance').textContent = fmtMoney(state.piggy.balance);
     document.getElementById('piggy-put-btn').textContent = tr('piggyPut');
     document.getElementById('piggy-take-btn').textContent = tr('piggyTake');
-    document.getElementById('piggy-plan-edit-btn').textContent = tr('piggyPlanEdit');
     document.getElementById('piggy-plan-edit-inline').textContent = tr('piggyPlanEdit');
 
     const chk = document.getElementById('piggy-plan-check');
@@ -618,7 +624,7 @@
     }
 
     const histEl = document.getElementById('piggy-hist');
-    const recent = state.piggy.history.slice(0, 4);
+    const recent = state.piggy.history.slice(0, 6);
     if (!recent.length) {
       histEl.innerHTML = `<div style="font-size:12.5px; color:var(--ink-3);">${esc(tr('piggyEmptyHist'))}</div>`;
     } else {
@@ -626,8 +632,11 @@
         const sign = h.kind === 'out' ? '−' : '+';
         const col = h.kind === 'out' ? 'var(--red)' : 'var(--green)';
         return `<div class="piggy-hist-row">
-          <span>${esc(h.note)} · <span style="color:var(--ink-3);">${esc(h.date)}</span></span>
-          <span class="num" style="font-weight:600; color:${col};">${sign}${fmtMoney(h.amount)}</span>
+          <span style="min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(h.note)} · <span style="color:var(--ink-3);">${esc(h.date)}</span></span>
+          <div class="piggy-hist-right">
+            <span class="num" style="font-weight:600; color:${col};">${sign}${fmtMoney(h.amount)}</span>
+            <button type="button" class="piggy-hist-del" data-del-piggy="${esc(h.id)}" aria-label="Delete">×</button>
+          </div>
         </div>`;
       }).join('');
     }
@@ -1185,6 +1194,7 @@
     if (!rec) return;
     if (kind === 'inc' && rec.target === 'piggy') {
       state.piggy.balance = Math.max(0, round2(state.piggy.balance - rec.amount));
+      state.piggy.history = state.piggy.history.filter((h) => h.incomeId !== rec.id);
     }
     state[arrName] = state[arrName].filter((x) => x.id !== id);
     iosHaptic('warning');
@@ -1211,15 +1221,88 @@
     setTimeout(() => document.getElementById('sal-modal-amt').focus(), 140);
   }
 
+  function renderPiggyLinkChips() {
+    const isIn = piggyModalMode === 'in';
+    document.getElementById('piggy-link-lbl').textContent = tr(isIn ? 'piggyFromLbl' : 'piggyToLbl');
+    const opts = isIn
+      ? [{ id: '1', label: tr('piggyFromBal') }, { id: '0', label: tr('piggyExtCash') }]
+      : [{ id: '1', label: tr('piggyToBal') }, { id: '0', label: tr('piggySpendCash') }];
+    document.getElementById('piggy-link-chips').innerHTML = opts.map((o) => `
+      <button type="button" class="chip-btn${(piggyLinkToBalance ? '1' : '0') === o.id ? ' active' : ''}" data-piggy-link="${o.id}">${esc(o.label)}</button>`).join('');
+  }
+
+  function addPiggyMovement(kind, amount, note, fromBalance) {
+    const amt = round2(parseNum(amount, 0));
+    if (amt <= 0) return null;
+    const entry = {
+      id: `ph-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      date: formatShortDate(todayInfo().iso),
+      monthId: state.monthId,
+      amount: amt,
+      note: String(note || '').trim() || tr(kind === 'out' ? 'piggyOutDefault' : 'piggyInDefault'),
+      kind,
+      fromBalance: Boolean(fromBalance),
+    };
+    if (kind === 'out') {
+      state.piggy.balance = Math.max(0, round2(state.piggy.balance - amt));
+    } else {
+      state.piggy.balance = round2(state.piggy.balance + amt);
+    }
+    state.piggy.history.unshift(entry);
+    return entry;
+  }
+
+  function deletePiggyEntry(entryId) {
+    const idx = state.piggy.history.findIndex((h) => h.id === entryId);
+    if (idx === -1) return;
+    const prev = JSON.parse(JSON.stringify(state));
+    const h = state.piggy.history[idx];
+    const amt = round2(parseNum(h.amount, 0));
+
+    // Reverse piggy balance
+    if (h.kind === 'out') {
+      state.piggy.balance = round2(state.piggy.balance + amt);
+    } else {
+      state.piggy.balance = Math.max(0, round2(state.piggy.balance - amt));
+    }
+
+    // Reverse linked month records if any
+    if (h.kind === 'leftover' && h.monthId) {
+      const curT = round2(state.piggy.monthTransfers[h.monthId] || 0);
+      const nextT = Math.max(0, round2(curT - amt));
+      if (nextT <= 0) delete state.piggy.monthTransfers[h.monthId];
+      else state.piggy.monthTransfers[h.monthId] = nextT;
+    } else if (h.kind === 'plan' && h.monthId) {
+      delete state.piggy.paidMonths[h.monthId];
+    } else if (h.incomeId) {
+      state.incomes = state.incomes.filter((x) => x.id !== h.incomeId);
+    }
+
+    // Remove entry (for kind==='in'/'out' with fromBalance:true, removing it automatically restores monthly realBalance & lifeBudget!)
+    state.piggy.history.splice(idx, 1);
+    iosHaptic('warning');
+    saveState();
+    render();
+    showToast(tr('toastDeleted'), () => {
+      state = prev;
+      saveState();
+      render();
+      showToast(tr('toastRestored'));
+    });
+  }
+
   function openPiggyModal(mode) {
     piggyModalMode = mode;
+    piggyLinkToBalance = true;
     const titleKey = mode === 'in' ? 'piggyModalIn' : mode === 'out' ? 'piggyModalOut' : 'piggyModalPlan';
     document.getElementById('piggy-modal-title').textContent = tr(titleKey);
     document.getElementById('piggy-amt-lbl').textContent = tr('mAmount', { c: cur() });
     document.getElementById('piggy-note-lbl').textContent = tr('mNote');
     document.getElementById('piggy-modal-note').placeholder = tr('piggyNotePh');
     document.getElementById('piggy-save-btn').textContent = tr('saveBtn');
+    document.getElementById('piggy-link-field').classList.toggle('hidden', mode === 'plan');
     document.getElementById('piggy-note-field').classList.toggle('hidden', mode === 'plan');
+    if (mode !== 'plan') renderPiggyLinkChips();
     document.getElementById('piggy-modal-amt').value = mode === 'plan' ? (state.piggy.monthlyPlan || '') : '';
     document.getElementById('piggy-modal-note').value = '';
     document.getElementById('piggy-backdrop').classList.remove('hidden');
@@ -1751,9 +1834,11 @@
     state.piggy.history.unshift({
       id: `ph-${Date.now()}`,
       date: formatShortDate(todayInfo().iso),
+      monthId: state.monthId,
       amount: amt,
       note: tr('piggyLeftoverNote', { m: m.mObj.short }),
       kind: 'leftover',
+      fromBalance: true,
     });
     iosHaptic('success');
     saveState();
@@ -1764,8 +1849,11 @@
   // Piggy Actions
   document.getElementById('piggy-put-btn').addEventListener('click', () => { iosHaptic('light'); openPiggyModal('in'); });
   document.getElementById('piggy-take-btn').addEventListener('click', () => { iosHaptic('light'); openPiggyModal('out'); });
-  document.getElementById('piggy-plan-edit-btn').addEventListener('click', () => { iosHaptic('light'); openPiggyModal('plan'); });
   document.getElementById('piggy-plan-edit-inline').addEventListener('click', (e) => { e.stopPropagation(); iosHaptic('light'); openPiggyModal('plan'); });
+  document.getElementById('piggy-hist').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-del-piggy]');
+    if (btn) deletePiggyEntry(btn.dataset.delPiggy);
+  });
   document.getElementById('piggy-plan-toggle').addEventListener('click', () => {
     if (state.piggy.monthlyPlan <= 0 && !state.piggy.paidMonths[state.monthId]) {
       openPiggyModal('plan');
@@ -1775,13 +1863,22 @@
     const mObj = makeMonthObj(state.monthId);
     if (existing) {
       state.piggy.balance = Math.max(0, round2(state.piggy.balance - existing.amount));
+      state.piggy.history = state.piggy.history.filter((h) => !(h.kind === 'plan' && h.monthId === state.monthId));
       delete state.piggy.paidMonths[state.monthId];
       iosHaptic('light');
     } else {
       const amt = round2(state.piggy.monthlyPlan);
       state.piggy.paidMonths[state.monthId] = { amount: amt, date: todayInfo().iso };
       state.piggy.balance = round2(state.piggy.balance + amt);
-      state.piggy.history.unshift({ id: `ph-${Date.now()}`, date: formatShortDate(todayInfo().iso), amount: amt, note: tr('piggyPlanNote', { m: mObj.short }), kind: 'plan' });
+      state.piggy.history.unshift({
+        id: `ph-${Date.now()}`,
+        date: formatShortDate(todayInfo().iso),
+        monthId: state.monthId,
+        amount: amt,
+        note: tr('piggyPlanNote', { m: mObj.short }),
+        kind: 'plan',
+        fromBalance: true,
+      });
       iosHaptic('success');
     }
     saveState();
@@ -1899,15 +1996,23 @@
       if (editingTxId) {
         const rec = state.incomes.find((x) => x.id === editingTxId);
         if (rec) {
-          if (rec.target === 'piggy') state.piggy.balance = Math.max(0, round2(state.piggy.balance - rec.amount));
-          Object.assign(rec, { amount: amt, target: selectedTxTarget, note, isoDate: iso, monthId: mId, date: formatShortDate(iso) });
-          if (selectedTxTarget === 'piggy') state.piggy.balance = round2(state.piggy.balance + amt);
+          if (rec.target === 'piggy') {
+            state.piggy.balance = Math.max(0, round2(state.piggy.balance - rec.amount));
+            state.piggy.history = state.piggy.history.filter((h) => h.incomeId !== rec.id);
+          }
+          Object.assign(rec, { amount: amt, target: selectedTxTarget, note: note || tr('incDefaultNote'), isoDate: iso, monthId: mId, date: formatShortDate(iso) });
+          if (selectedTxTarget === 'piggy') {
+            state.piggy.balance = round2(state.piggy.balance + amt);
+            state.piggy.history.unshift({ id: `ph-${Date.now()}`, incomeId: rec.id, date: formatShortDate(iso), monthId: mId, amount: amt, note: rec.note, kind: 'in', fromBalance: false });
+          }
         }
       } else {
-        state.incomes.push({ id: `inc-${Date.now()}`, monthId: mId, isoDate: iso, date: formatShortDate(iso), amount: amt, target: selectedTxTarget, note: note || tr('incDefaultNote') });
+        const incId = `inc-${Date.now()}`;
+        const incNote = note || tr('incDefaultNote');
+        state.incomes.push({ id: incId, monthId: mId, isoDate: iso, date: formatShortDate(iso), amount: amt, target: selectedTxTarget, note: incNote });
         if (selectedTxTarget === 'piggy') {
           state.piggy.balance = round2(state.piggy.balance + amt);
-          state.piggy.history.unshift({ id: `ph-${Date.now()}`, date: formatShortDate(iso), amount: amt, note: note || tr('piggyInDefault'), kind: 'in' });
+          state.piggy.history.unshift({ id: `ph-${Date.now()}`, incomeId: incId, date: formatShortDate(iso), monthId: mId, amount: amt, note: incNote, kind: 'in', fromBalance: false });
         }
       }
     }
@@ -1946,19 +2051,17 @@
   // Sheet: Piggy Bank
   document.getElementById('piggy-close').addEventListener('click', () => document.getElementById('piggy-backdrop').classList.add('hidden'));
   document.getElementById('piggy-backdrop').addEventListener('click', (e) => { if (e.target.id === 'piggy-backdrop') e.target.classList.add('hidden'); });
+  document.getElementById('piggy-link-chips').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-piggy-link]');
+    if (b) { piggyLinkToBalance = b.dataset.piggyLink === '1'; iosHaptic('selection'); renderPiggyLinkChips(); }
+  });
   document.getElementById('piggy-save-btn').addEventListener('click', () => {
     const amt = round2(parseNum(document.getElementById('piggy-modal-amt').value, 0));
     const note = document.getElementById('piggy-modal-note').value.trim();
     if (piggyModalMode === 'plan') {
       state.piggy.monthlyPlan = Math.max(0, amt);
     } else if (amt > 0) {
-      if (piggyModalMode === 'in') {
-        state.piggy.balance = round2(state.piggy.balance + amt);
-        state.piggy.history.unshift({ id: `ph-${Date.now()}`, date: formatShortDate(todayInfo().iso), amount: amt, note: note || tr('piggyInDefault'), kind: 'in' });
-      } else {
-        state.piggy.balance = Math.max(0, round2(state.piggy.balance - amt));
-        state.piggy.history.unshift({ id: `ph-${Date.now()}`, date: formatShortDate(todayInfo().iso), amount: amt, note: note || tr('piggyOutDefault'), kind: 'out' });
-      }
+      addPiggyMovement(piggyModalMode, amt, note, piggyLinkToBalance);
     }
     document.getElementById('piggy-backdrop').classList.add('hidden');
     iosHaptic('success');
@@ -1983,7 +2086,12 @@
     if (!label || amount <= 0) return;
     if (editingFixId) {
       const rec = state.fixedItems.find((x) => x.id === editingFixId);
-      if (rec) Object.assign(rec, { label, amount, scope: selectedFixScope, color: selectedFixColor });
+      if (rec) {
+        Object.assign(rec, { label, amount, scope: selectedFixScope, color: selectedFixColor });
+        if (state.fixedPaid[state.monthId]?.[editingFixId]) {
+          state.fixedPaid[state.monthId][editingFixId].amount = amount;
+        }
+      }
     } else {
       state.fixedItems.push({ id: `fix-${Date.now()}`, label, amount, scope: selectedFixScope, color: selectedFixColor });
     }
@@ -1994,11 +2102,16 @@
   });
   document.getElementById('fix-del-btn').addEventListener('click', () => {
     if (!editingFixId) return;
+    const prev = JSON.parse(JSON.stringify(state));
     state.fixedItems = state.fixedItems.filter((x) => x.id !== editingFixId);
+    for (const mKey of Object.keys(state.fixedPaid || {})) {
+      if (state.fixedPaid[mKey]) delete state.fixedPaid[mKey][editingFixId];
+    }
     document.getElementById('fix-backdrop').classList.add('hidden');
     iosHaptic('warning');
     saveState();
     render();
+    showToast(tr('toastDeleted'), () => { state = prev; saveState(); render(); showToast(tr('toastRestored')); });
   });
 
   // Sheet: Goal / Debt
@@ -2018,7 +2131,15 @@
     if (monthIdToIndex(deadline) < monthIdToIndex(startMonth)) deadline = startMonth;
     if (editingGoalId) {
       const rec = state.goals.find((x) => x.id === editingGoalId);
-      if (rec) Object.assign(rec, { kind: selectedGoalKind, title, total, startMonth, deadline });
+      if (rec) {
+        Object.assign(rec, { kind: selectedGoalKind, title, total, startMonth, deadline, color: selectedGoalKind === 'debt' ? '#FF453A' : '#30D5C8' });
+        const validMonths = new Set(goalSchedule(rec).map((s) => s.monthId));
+        if (rec.paidMonths) {
+          for (const mk of Object.keys(rec.paidMonths)) {
+            if (!validMonths.has(mk)) delete rec.paidMonths[mk];
+          }
+        }
+      }
     } else {
       state.goals.push({ id: `goal-${Date.now()}`, kind: selectedGoalKind, title, total, startMonth, deadline, color: selectedGoalKind === 'debt' ? '#FF453A' : '#30D5C8', paidMonths: {} });
     }
@@ -2029,11 +2150,13 @@
   });
   document.getElementById('goal-del-btn').addEventListener('click', () => {
     if (!editingGoalId) return;
+    const prev = JSON.parse(JSON.stringify(state));
     state.goals = state.goals.filter((x) => x.id !== editingGoalId);
     document.getElementById('goal-backdrop').classList.add('hidden');
     iosHaptic('warning');
     saveState();
     render();
+    showToast(tr('toastDeleted'), () => { state = prev; saveState(); render(); showToast(tr('toastRestored')); });
   });
 
   // Sheet: Custom Category
@@ -2225,6 +2348,9 @@
       localAiParse,
       executeAiActions,
       ingestApplePayList,
+      addPiggyMovement,
+      deletePiggyEntry,
+      deleteTx,
     };
   }
 

@@ -43,20 +43,23 @@
       <div class="widgets-stack" id="home-widgets">
         <!-- Card 1: Real Bank Balance + Auto Daily Life Budget -->
         <article class="ios-card hero-card" data-widget="hero" id="card-hero">
-          <div class="card-head" style="margin-bottom: 10px;">
+          <div class="card-head" style="margin-bottom: 4px;">
             <div class="card-head-left">
               <button class="drag-handle" data-drag-handle aria-label="Drag">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.8"/><circle cx="15" cy="6" r="1.8"/><circle cx="9" cy="12" r="1.8"/><circle cx="15" cy="12" r="1.8"/><circle cx="9" cy="18" r="1.8"/><circle cx="15" cy="18" r="1.8"/></svg>
               </button>
               <span class="hero-label" id="hero-title-lbl" style="margin:0;">Текущий баланс</span>
             </div>
-            <button class="salary-pill" id="salary-pill" style="margin:0;">
+          </div>
+
+          <div class="hero-balance num" id="hero-balance">0 €</div>
+
+          <div>
+            <button class="salary-pill" id="salary-pill">
               <span class="ios-check" id="salary-check"></span>
               <span id="salary-pill-txt">Зарплата получена</span>
             </button>
           </div>
-
-          <div class="hero-balance num" id="hero-balance">0 €</div>
 
           <div class="hero-actions">
             <button class="action-btn expense" id="open-exp-btn">− Трата</button>
@@ -95,7 +98,6 @@
               </button>
               <h2 class="card-title" id="piggy-title-lbl">Копилка · Наличка</h2>
             </div>
-            <button class="pill-btn subtle" id="piggy-plan-edit-btn">План / мес</button>
           </div>
 
           <div class="piggy-top">
@@ -472,6 +474,10 @@
       <div class="field">
         <label class="field-lbl" id="piggy-amt-lbl">Сумма (€)</label>
         <input type="number" inputmode="decimal" step="0.01" class="ios-input big-num" id="piggy-modal-amt" placeholder="0" />
+      </div>
+      <div class="field" id="piggy-link-field">
+        <label class="field-lbl" id="piggy-link-lbl">Откуда</label>
+        <div class="chips-row" id="piggy-link-chips"></div>
       </div>
       <div class="field" id="piggy-note-field">
         <label class="field-lbl" id="piggy-note-lbl">Заметка</label>

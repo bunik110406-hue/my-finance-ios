@@ -12,7 +12,8 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .black
+        let bg = UIColor(red: 13/255, green: 16/255, blue: 21/255, alpha: 1)
+        view.backgroundColor = bg
 
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
@@ -27,8 +28,8 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.isOpaque = false
-        webView.backgroundColor = .black
-        webView.scrollView.backgroundColor = .black
+        webView.backgroundColor = bg
+        webView.scrollView.backgroundColor = bg
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.scrollView.bounces = true
         webView.allowsBackForwardNavigationGestures = false

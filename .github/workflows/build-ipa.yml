@@ -71,15 +71,15 @@ jobs:
           name: MyFinance-iOS-IPA
           path: ios/MyFinance.ipa
 
-      - name: Publish MyFinance.ipa to GitHub Release v1.0.1
+      - name: Publish MyFinance.ipa to GitHub Release v1.0.2
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.0.1"
+          TAG="v1.0.2"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" ios/MyFinance.ipa --clobber
           else
             gh release create "$TAG" ios/MyFinance.ipa \
-              --title "My Finance iOS v1.0.1" \
-              --notes "Full-screen native iPhone 14 Pro / Dynamic Island fix (preserved full Info.plist with LaunchScreen, Face ID description, SceneDelegate, and myfinance:// URL scheme)."
+              --title "My Finance iOS v1.0.2" \
+              --notes "Soft graphite edge-to-edge layout, zero button/text overlaps, full bidirectional Piggy Bank <-> Monthly Balance linking, and reversible delete + undo across all items."
           fi

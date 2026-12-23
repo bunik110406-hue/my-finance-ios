@@ -10,17 +10,22 @@ permissions:
 
 jobs:
   build-ipa:
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [macos-15, macos-26-intel]
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-26-intel
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
+      - name: Install XcodeGen (fast)
+        run: |
+          if curl -fsSL -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip; then
+            unzip -q /tmp/xcodegen.zip -d /tmp/xg
+            sudo cp /tmp/xg/xcodegen/bin/xcodegen /usr/local/bin/xcodegen
+            sudo mkdir -p /usr/local/share/xcodegen
+            sudo cp -R /tmp/xg/xcodegen/share/xcodegen/* /usr/local/share/xcodegen/
+            xcodegen --version
+          else
+            HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen
+          fi
 
       - name: Generate Xcode project
         working-directory: ios
@@ -58,7 +63,7 @@ jobs:
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MyFinance-iOS-IPA-${{ matrix.runner }}
+          name: MyFinance-iOS-IPA
           path: ios/MyFinance.ipa
 
       - name: Publish MyFinance.ipa to GitHub Release

@@ -10,7 +10,11 @@ permissions:
 
 jobs:
   build-ipa:
-    runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-26-intel]
+    runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -54,7 +58,7 @@ jobs:
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MyFinance-iOS-IPA
+          name: MyFinance-iOS-IPA-${{ matrix.runner }}
           path: ios/MyFinance.ipa
 
       - name: Publish MyFinance.ipa to GitHub Release

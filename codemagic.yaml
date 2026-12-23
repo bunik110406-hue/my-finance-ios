@@ -1,0 +1,40 @@
+workflows:
+  ios-unsigned-ipa:
+    name: My Finance Unsigned IPA
+    max_build_duration: 20
+    instance_type: mac_mini_m2
+    scripts:
+      - name: Install XcodeGen
+        script: brew install xcodegen
+      - name: Generate Xcode project
+        script: |
+          cd ios
+          xcodegen generate
+      - name: Build unsigned Release app for iPhone (arm64)
+        script: |
+          cd ios
+          xcodebuild \
+            -project MyFinance.xcodeproj \
+            -scheme MyFinance \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            build
+      - name: Package MyFinance.ipa
+        script: |
+          cd ios
+          APP_PATH="build/Build/Products/Release-iphoneos/MyFinance.app"
+          test -d "$APP_PATH"
+          test -f "$APP_PATH/Web/index.html"
+          rm -rf Payload MyFinance.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/MyFinance.app
+          zip -qry MyFinance.ipa Payload
+          ls -lh MyFinance.ipa
+    artifacts:
+      - ios/MyFinance.ipa

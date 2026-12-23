@@ -2364,10 +2364,11 @@
   document.getElementById('inp-notif-time').addEventListener('change', (e) => { state.ios.notifEveningTime = e.target.value || '20:30'; saveState(); });
   document.getElementById('sw-notif-monthend').addEventListener('change', (e) => { state.ios.notifMonthEnd = e.target.checked; iosHaptic('selection'); saveState(); });
   document.getElementById('sw-notif-ap').addEventListener('change', (e) => { state.ios.notifApplePay = e.target.checked; iosHaptic('selection'); saveState(); });
+  const APPLE_PAY_SHORTCUT_URL = 'https://www.icloud.com/shortcuts/230d636c734440e3a763b6b525097be1';
   document.getElementById('ap-open-shortcuts-btn').addEventListener('click', () => {
     iosHaptic('medium');
-    if (!postNative({ type: 'openUrl', url: 'shortcuts://' })) {
-      window.open('shortcuts://', '_blank');
+    if (!postNative({ type: 'openUrl', url: APPLE_PAY_SHORTCUT_URL })) {
+      window.open(APPLE_PAY_SHORTCUT_URL, '_blank');
     }
   });
   document.getElementById('ap-test-btn').addEventListener('click', () => {

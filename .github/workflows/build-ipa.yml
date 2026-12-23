@@ -47,7 +47,7 @@ jobs:
             AD_HOC_CODE_SIGNING_ALLOWED=YES \
             build
 
-      - name: Verify Info.plist and package MyFinance.ipa
+      - name: Verify Info.plist and package MyFinance-v1.0.3.ipa
         working-directory: ios
         run: |
           APP_PATH="build/Build/Products/Release-iphoneos/MyFinance.app"
@@ -58,28 +58,27 @@ jobs:
           plutil -p "$APP_PATH/Info.plist" | grep -q 'NSFaceIDUsageDescription'
           plutil -p "$APP_PATH/Info.plist" | grep -q 'UIApplicationSceneManifest'
           plutil -p "$APP_PATH/Info.plist" | grep -q 'CFBundleDisplayName'
-          echo "Verified full Info.plist + bundled Web/index.html inside MyFinance.app!"
-          rm -rf Payload MyFinance.ipa
+          rm -rf Payload MyFinance-v1.0.3.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/MyFinance.app
-          zip -qry MyFinance.ipa Payload
-          ls -lh MyFinance.ipa
+          zip -qry MyFinance-v1.0.3.ipa Payload
+          ls -lh MyFinance-v1.0.3.ipa
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MyFinance-iOS-IPA
-          path: ios/MyFinance.ipa
+          name: MyFinance-v1.0.3-IPA
+          path: ios/MyFinance-v1.0.3.ipa
 
-      - name: Publish MyFinance.ipa to GitHub Release v1.0.2
+      - name: Publish MyFinance-v1.0.3.ipa to GitHub Release v1.0.3
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.0.2"
+          TAG="v1.0.3"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" ios/MyFinance.ipa --clobber
+            gh release upload "$TAG" ios/MyFinance-v1.0.3.ipa --clobber
           else
-            gh release create "$TAG" ios/MyFinance.ipa \
-              --title "My Finance iOS v1.0.2" \
-              --notes "Soft graphite edge-to-edge layout, zero button/text overlaps, full bidirectional Piggy Bank <-> Monthly Balance linking, and reversible delete + undo across all items."
+            gh release create "$TAG" ios/MyFinance-v1.0.3.ipa \
+              --title "My Finance iOS v1.0.3" \
+              --notes "Two main accounts (Main / Personal + dedicated big Food card), bidirectional transfers, Apple Pay AppEnum category selector (Auto / Food / Personal), and versioned IPA filename."
           fi

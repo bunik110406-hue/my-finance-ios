@@ -1,9 +1,23 @@
 import AppIntents
 import Foundation
 
+enum ExpenseCategoryOption: String, AppEnum {
+    case auto
+    case food
+    case personal
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Категория"
+
+    static var caseDisplayRepresentations: [ExpenseCategoryOption: DisplayRepresentation] = [
+        .auto: DisplayRepresentation(title: "Авто (магазины → Еда)"),
+        .food: DisplayRepresentation(title: "Еда (со счёта Еды)"),
+        .personal: DisplayRepresentation(title: "На себя (с Основного счёта)")
+    ]
+}
+
 struct LogExpenseIntent: AppIntent {
     static var title: LocalizedStringResource = "Записать трату"
-    static var description = IntentDescription("Записывает оплату (например, из Apple Pay) прямо в My Finance в фоне.")
+    static var description = IntentDescription("Записывает оплату (например, из Apple Pay) в My Finance: в Еду или на Основной счёт.")
     static var openAppWhenRun: Bool = false
 
     @Parameter(title: "Сумма")
@@ -12,8 +26,8 @@ struct LogExpenseIntent: AppIntent {
     @Parameter(title: "Продавец / Заметка", default: "Apple Pay")
     var merchant: String
 
-    @Parameter(title: "Категория (food / free)", default: "")
-    var category: String
+    @Parameter(title: "Куда записать", default: .auto)
+    var category: ExpenseCategoryOption
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let value = AppStore.parseLocalizedAmount(amount)
@@ -22,13 +36,19 @@ struct LogExpenseIntent: AppIntent {
         }
         let trimmedPlace = merchant.trimmingCharacters(in: .whitespacesAndNewlines)
         let place = trimmedPlace.isEmpty ? "Apple Pay" : trimmedPlace
-        let catClean = category.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+
+        let catValue: String?
+        switch category {
+        case .auto:     catValue = nil
+        case .food:     catValue = "food"
+        case .personal: catValue = "free"
+        }
 
         let tx = PendingApplePayTx(
             amount: (value * 100).rounded() / 100,
             merchant: place,
             isoDate: AppStore.todayISO(),
-            cat: (catClean == "food" || catClean == "free") ? catClean : nil
+            cat: catValue
         )
         AppStore.shared.enqueueApplePay(tx)
         NotificationManager.shared.notifyApplePayLogged(amount: tx.amount, merchant: place)

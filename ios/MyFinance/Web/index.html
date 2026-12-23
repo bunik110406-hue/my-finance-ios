@@ -41,14 +41,14 @@
       </div>
 
       <div class="widgets-stack" id="home-widgets">
-        <!-- Card 1: Real Bank Balance + Auto Daily Life Budget -->
+        <!-- Card 1: Main Account (Personal) -->
         <article class="ios-card hero-card" data-widget="hero" id="card-hero">
           <div class="card-head" style="margin-bottom: 4px;">
             <div class="card-head-left">
               <button class="drag-handle" data-drag-handle aria-label="Drag">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.8"/><circle cx="15" cy="6" r="1.8"/><circle cx="9" cy="12" r="1.8"/><circle cx="15" cy="12" r="1.8"/><circle cx="9" cy="18" r="1.8"/><circle cx="15" cy="18" r="1.8"/></svg>
               </button>
-              <span class="hero-label" id="hero-title-lbl" style="margin:0;">Текущий баланс</span>
+              <span class="hero-label" id="hero-title-lbl" style="margin:0;">Основной счёт · На себя</span>
             </div>
           </div>
 
@@ -66,26 +66,48 @@
             <button class="action-btn income" id="open-inc-btn">+ Доход</button>
           </div>
 
-          <div class="life-box status-teal" id="life-box">
-            <div class="life-top">
-              <div class="life-title">
-                <span class="life-dot"></span>
-                <span id="life-title-txt">На еду и жизнь</span>
-              </div>
-              <div class="life-daily num" id="life-daily-val">~0 € / день</div>
+          <div class="hero-footer">
+            <div>
+              <div id="still-to-pay-txt">Осталось оплатить: 0 €</div>
+              <div id="hero-after-plan-txt" style="font-size:12px; color:var(--ink-3); margin-top:2px;"></div>
             </div>
-            <div class="life-bar">
-              <div class="life-bar-fill" id="life-bar-fill" style="width: 0%;"></div>
-            </div>
-            <div class="life-meta">
-              <span id="life-sub-left">Авторасчёт: 0 из 0</span>
-              <span class="num" id="life-sub-right"></span>
+            <button class="transfer-btn" id="transfer-piggy-btn">Остаток → в копилку</button>
+          </div>
+        </article>
+
+        <!-- Card 2: Big Food Account Pocket -->
+        <article class="ios-card food-card" data-widget="food" id="card-food">
+          <div class="card-head" style="margin-bottom: 4px;">
+            <div class="card-head-left">
+              <button class="drag-handle" data-drag-handle aria-label="Drag">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.8"/><circle cx="15" cy="6" r="1.8"/><circle cx="9" cy="12" r="1.8"/><circle cx="15" cy="12" r="1.8"/><circle cx="9" cy="18" r="1.8"/><circle cx="15" cy="18" r="1.8"/></svg>
+              </button>
+              <span class="hero-label" id="food-card-title-lbl" style="margin:0;">На еду</span>
             </div>
           </div>
 
-          <div class="hero-footer">
-            <span id="still-to-pay-txt">Осталось оплатить: 0 €</span>
-            <button class="transfer-btn" id="transfer-piggy-btn">Остаток → в копилку</button>
+          <div class="hero-balance num" id="food-balance" style="color:var(--teal);">0 €</div>
+
+          <div class="hero-actions">
+            <button class="action-btn expense" id="open-food-exp-btn">− На еду</button>
+            <button class="action-btn income" id="open-food-set-btn">Выделить сумму</button>
+          </div>
+
+          <div class="life-box status-teal" id="food-box" style="margin-bottom: 0;">
+            <div class="life-top">
+              <div class="life-title">
+                <span class="life-dot"></span>
+                <span id="food-sub-left">Осталось 0 из 0</span>
+              </div>
+              <div class="life-daily num" id="food-daily-val">~0 € / день</div>
+            </div>
+            <div class="life-bar">
+              <div class="life-bar-fill" id="food-bar-fill" style="width: 0%;"></div>
+            </div>
+            <div class="life-meta">
+              <span id="food-hint-lbl"></span>
+              <span class="num" id="food-sub-right"></span>
+            </div>
           </div>
         </article>
 
@@ -394,6 +416,7 @@
         </button>
       </div>
       <input type="file" id="import-file-input" accept="application/json,.json" class="hidden" />
+      <div style="text-align:center; padding:18px 0 8px; font-size:12px; color:var(--ink-3);">My Finance · v1.0.3</div>
     </section>
   </main>
 
@@ -460,6 +483,26 @@
       </div>
       <button class="btn-primary" id="sal-mark-btn">Отметить полученной</button>
       <button class="btn-danger hidden" id="sal-unmark-btn">Снять отметку зарплаты</button>
+    </div>
+  </div>
+
+  <!-- ===== SHEET: ALLOCATE FOOD BUDGET ===== -->
+  <div class="sheet-backdrop hidden" id="food-backdrop">
+    <div class="ios-sheet">
+      <div class="sheet-grabber"></div>
+      <div class="sheet-head">
+        <h3 class="sheet-title" id="food-modal-title">Выделить на еду</h3>
+        <button class="sheet-close" id="food-close">×</button>
+      </div>
+      <div class="field">
+        <label class="field-lbl" id="food-modal-sub">Сумма сразу спишется с Основного счёта</label>
+        <input type="number" inputmode="decimal" step="0.01" class="ios-input big-num" id="food-modal-amt" placeholder="0" />
+      </div>
+      <div class="field">
+        <label class="field-lbl" id="food-scope-lbl">Применить</label>
+        <div class="chips-row" id="food-scope-chips"></div>
+      </div>
+      <button class="btn-primary" id="food-save-btn">Сохранить</button>
     </div>
   </div>
 

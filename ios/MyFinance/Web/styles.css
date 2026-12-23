@@ -287,6 +287,18 @@ button {
   background: var(--card-grad);
   border-color: rgba(48, 213, 200, 0.22);
 }
+.ios-card.food-card {
+  background: linear-gradient(155deg, #16282B 0%, #161F27 55%, #151921 100%);
+  border-color: rgba(10, 132, 255, 0.24);
+}
+:root[data-theme="light"] .ios-card.food-card {
+  background: linear-gradient(155deg, #FFFFFF 0%, #EFF8FF 100%);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .ios-card.food-card {
+    background: linear-gradient(155deg, #FFFFFF 0%, #EFF8FF 100%);
+  }
+}
 .ios-card.piggy-card {
   background: var(--piggy-grad);
   border-color: rgba(48, 209, 88, 0.20);

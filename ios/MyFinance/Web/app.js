@@ -6,7 +6,7 @@
   const CURRENCIES = ['€', '$', '₴', '₽', '£', 'zł'];
   const LANGS = ['ru', 'uk', 'en', 'de'];
   const COLORS = ['#30D5C8', '#30D158', '#0A84FF', '#FF9F0A', '#FF453A', '#BF5AF2', '#FF375F', '#5E5CE6'];
-  const DEFAULT_WIDGET_ORDER = ['hero', 'piggy', 'fixed', 'goals'];
+  const DEFAULT_WIDGET_ORDER = ['hero', 'food', 'piggy', 'fixed', 'goals'];
 
   /* ===== Native iOS Bridge Helpers ===== */
   function postNative(payload) {
@@ -83,7 +83,7 @@
       theme: 'auto',
       welcomeDone: false,
       widgetOrder: [...DEFAULT_WIDGET_ORDER],
-      settings: { salary: 0, payday: 31, currency: '€' },
+      settings: { salary: 0, payday: 31, currency: '€', defaultFoodBudget: 0 },
       ios: {
         faceId: false,
         notifAll: true,
@@ -95,6 +95,7 @@
         notifApplePay: true,
       },
       salaryReceived: {},
+      foodBudgets: {},
       fixedItems: [],
       fixedPaid: {},
       goals: [],
@@ -119,6 +120,10 @@
     let widgetOrder = [...DEFAULT_WIDGET_ORDER];
     if (Array.isArray(p.widgetOrder)) {
       const valid = p.widgetOrder.filter((w) => DEFAULT_WIDGET_ORDER.includes(w));
+      if (!valid.includes('food')) {
+        const hi = valid.indexOf('hero');
+        valid.splice(hi >= 0 ? hi + 1 : 0, 0, 'food');
+      }
       const missing = DEFAULT_WIDGET_ORDER.filter((w) => !valid.includes(w));
       widgetOrder = [...new Set([...valid, ...missing])];
     }
@@ -158,6 +163,13 @@
       history: Array.isArray(piggyRaw.history) ? piggyRaw.history.slice(0, 60) : [],
     };
 
+    const foodBudgets = {};
+    if (p.foodBudgets && typeof p.foodBudgets === 'object') {
+      for (const [mk, val] of Object.entries(p.foodBudgets)) {
+        if (isMonthId(mk)) foodBudgets[mk] = Math.max(0, round2(val));
+      }
+    }
+
     const iosRaw = p.ios && typeof p.ios === 'object' ? p.ios : {};
     return {
       tab: p.tab === 'ops' ? 'ops' : 'budget',
@@ -171,6 +183,7 @@
         salary: Math.max(0, round2(p.settings?.salary || 0)),
         payday: Math.min(31, Math.max(1, Math.round(parseNum(p.settings?.payday, 31)))),
         currency,
+        defaultFoodBudget: Math.max(0, round2(p.settings?.defaultFoodBudget || 0)),
       },
       ios: {
         faceId: Boolean(iosRaw.faceId),
@@ -183,6 +196,7 @@
         notifApplePay: iosRaw.notifApplePay !== undefined ? Boolean(iosRaw.notifApplePay) : true,
       },
       salaryReceived: p.salaryReceived && typeof p.salaryReceived === 'object' ? p.salaryReceived : {},
+      foodBudgets,
       fixedItems,
       fixedPaid: p.fixedPaid && typeof p.fixedPaid === 'object' ? p.fixedPaid : {},
       goals,
@@ -219,6 +233,7 @@
   let selectedGoalKind = 'debt';
   let piggyModalMode = 'in';
   let piggyLinkToBalance = true;
+  let selectedFoodScope = 'all';
   let selectedCatColor = COLORS[2];
   let welcomeLang = state.lang;
   let welcomeCur = state.settings.currency;
@@ -334,6 +349,13 @@
     return Boolean(state.fixedPaid && state.fixedPaid[mId] && state.fixedPaid[mId][fixId]);
   }
 
+  function getFoodBudgetFor(mId) {
+    if (state.foodBudgets && Object.prototype.hasOwnProperty.call(state.foodBudgets, mId)) {
+      return Math.max(0, round2(state.foodBudgets[mId]));
+    }
+    return Math.max(0, round2(state.settings.defaultFoodBudget || 0));
+  }
+
   function calcMonth(mId) {
     const mObj = makeMonthObj(mId);
     const t = todayInfo();
@@ -375,44 +397,49 @@
       if (h.kind === 'in') piggyManualNetOut = round2(piggyManualNetOut + parseNum(h.amount, 0));
       else if (h.kind === 'out') piggyManualNetOut = round2(piggyManualNetOut - parseNum(h.amount, 0));
     });
-    const spentAll = round2(
-      state.expenses
-        .filter((e) => e.monthId === mId)
-        .reduce((a, e) => a + parseNum(e.amount, 0), 0)
-    );
 
-    // REAL BANK BALANCE ON HAND (reflects received salary/incomes minus checked payments, piggy movements & expenses!)
+    const mExps = state.expenses.filter((e) => e.monthId === mId);
+    const spentFood = round2(mExps.filter((e) => e.cat === 'food').reduce((a, e) => a + parseNum(e.amount, 0), 0));
+    const spentPersonal = round2(mExps.filter((e) => e.cat !== 'food').reduce((a, e) => a + parseNum(e.amount, 0), 0));
+    const spentAll = round2(spentFood + spentPersonal);
+
+    // POCKET 2: Dedicated Food Account (allocated from Main Account; Food expenses deduct ONLY here!)
+    const foodAllocated = getFoodBudgetFor(mId);
+    const foodLeft = round2(foodAllocated - spentFood);
+
+    // POCKET 1: Main Account · Personal (deducts paid bills, goals, piggy transfers, food allocation, and personal non-food expenses!)
     const realBalance = round2(
-      receivedSalary + extraBudget - paidFixed - paidGoals - paidPiggyPlan - transferredToPiggy - piggyManualNetOut - spentAll
+      receivedSalary + extraBudget - paidFixed - paidGoals - paidPiggyPlan - transferredToPiggy - piggyManualNetOut - foodAllocated - spentPersonal
     );
 
     // Obligations still waiting for a checkmark this month
     const stillToPay = round2(unpaidFixed + unpaidGoals + unpaidPiggyPlan);
 
-    // AUTO-CALCULATED MONTHLY BUDGET FOR FOOD & LIVING (Zero sliders!)
+    // Planned Personal money remaining after ALL obligations + Food allocation
     const plannedTotalIncome = round2(plannedSalary + extraBudget);
-    const monthlyLifeBudget = Math.max(0, round2(plannedTotalIncome - allFixed - allGoals - allPiggyPlan - transferredToPiggy - piggyManualNetOut));
-    const lifeLeft = round2(monthlyLifeBudget - spentAll);
+    const plannedPersonalLeft = round2(
+      plannedTotalIncome - allFixed - allGoals - allPiggyPlan - transferredToPiggy - piggyManualNetOut - foodAllocated - spentPersonal
+    );
 
-    // Dynamic daily allowance + traffic-light status
+    // Dynamic daily allowance + traffic-light status for the Food Pocket
     const isCur = mId === t.monthId;
     const isPast = monthIdToIndex(mId) < monthIdToIndex(t.monthId);
     const daysLeft = isCur ? Math.max(1, mObj.days - t.day + 1) : mObj.days;
-    const spentToday = isCur
-      ? round2(state.expenses.filter((e) => e.monthId === mId && e.isoDate === t.iso).reduce((a, e) => a + parseNum(e.amount, 0), 0))
+    const spentFoodToday = isCur
+      ? round2(mExps.filter((e) => e.cat === 'food' && e.isoDate === t.iso).reduce((a, e) => a + parseNum(e.amount, 0), 0))
       : 0;
 
-    const availAtStartOfToday = round2(lifeLeft + spentToday);
+    const foodAvailAtStartOfToday = round2(foodLeft + spentFoodToday);
     const dailyAllowance = isCur
-      ? round2(Math.max(0, availAtStartOfToday) / daysLeft)
-      : round2(Math.max(0, lifeLeft) / mObj.days);
-    const todayLeft = round2(dailyAllowance - spentToday);
+      ? round2(Math.max(0, foodAvailAtStartOfToday) / daysLeft)
+      : round2(Math.max(0, foodLeft) / mObj.days);
+    const todayLeft = round2(dailyAllowance - spentFoodToday);
     const nextDaysLeft = Math.max(1, daysLeft - 1);
-    const nextDailyPace = round2(Math.max(0, lifeLeft) / nextDaysLeft);
+    const nextDailyPace = round2(Math.max(0, foodLeft) / nextDaysLeft);
 
-    let lifeStatus = 'teal';
-    if (monthlyLifeBudget > 0 && lifeLeft <= 0) lifeStatus = 'red';
-    else if (isCur && monthlyLifeBudget > 0 && todayLeft < 0) lifeStatus = 'amber';
+    let foodStatus = 'teal';
+    if (foodAllocated > 0 && foodLeft <= 0) foodStatus = 'red';
+    else if (isCur && foodAllocated > 0 && todayLeft < 0) foodStatus = 'amber';
 
     return {
       mObj,
@@ -432,18 +459,22 @@
       unpaidPiggyPlan,
       allPiggyPlan,
       transferredToPiggy,
+      piggyManualNetOut,
+      spentFood,
+      spentPersonal,
       spentAll,
+      foodAllocated,
+      foodLeft,
       realBalance,
       stillToPay,
       plannedTotalIncome,
-      monthlyLifeBudget,
-      lifeLeft,
+      plannedPersonalLeft,
       daysLeft,
-      spentToday,
+      spentFoodToday,
       dailyAllowance,
       todayLeft,
       nextDailyPace,
-      lifeStatus,
+      foodStatus,
       isCur,
       isPast,
     };
@@ -553,51 +584,59 @@
     document.getElementById('open-exp-btn').textContent = tr('btnExpense');
     document.getElementById('open-inc-btn').textContent = tr('btnIncome');
 
-    // Auto-calculated Food & Living traffic-light box
-    const box = document.getElementById('life-box');
-    box.className = `life-box status-${m.lifeStatus}`;
-    document.getElementById('life-title-txt').textContent = tr('lifeTitle');
+    document.getElementById('still-to-pay-txt').textContent = m.stillToPay > 0
+      ? tr('stillToPay', { v: fmtMoney(m.stillToPay) })
+      : tr('allPaid');
+    const afterPlanEl = document.getElementById('hero-after-plan-txt');
+    afterPlanEl.textContent = m.plannedTotalIncome > 0
+      ? tr('heroAfterPlan', { v: fmtMoney(m.plannedPersonalLeft) })
+      : '';
+    const trBtn = document.getElementById('transfer-piggy-btn');
+    trBtn.textContent = tr('toPiggyBtn');
+    trBtn.style.opacity = m.realBalance > 0 ? '1' : '0.45';
+  }
 
-    const dailyVal = document.getElementById('life-daily-val');
-    const fill = document.getElementById('life-bar-fill');
-    const subL = document.getElementById('life-sub-left');
-    const subR = document.getElementById('life-sub-right');
+  function renderFoodCard(m) {
+    document.getElementById('food-card-title-lbl').textContent = tr('foodCardTitle');
+    const fBal = document.getElementById('food-balance');
+    fBal.textContent = fmtMoney(m.foodLeft);
+    fBal.style.color = m.foodLeft < 0 ? 'var(--red)' : 'var(--teal)';
 
-    if (m.plannedTotalIncome <= 0) {
+    document.getElementById('open-food-exp-btn').textContent = tr('foodSpendBtn');
+    document.getElementById('open-food-set-btn').textContent = tr('foodSetBtn');
+
+    const box = document.getElementById('food-box');
+    box.className = `life-box status-${m.foodStatus}`;
+    const subL = document.getElementById('food-sub-left');
+    const dailyVal = document.getElementById('food-daily-val');
+    const fill = document.getElementById('food-bar-fill');
+    const hintEl = document.getElementById('food-hint-lbl');
+    const subR = document.getElementById('food-sub-right');
+
+    if (m.foodAllocated <= 0) {
+      subL.textContent = tr('foodAllocatedSub', { left: fmtMoney(m.foodLeft), budget: fmtMoney(0) });
       dailyVal.textContent = '—';
       fill.style.width = '0%';
-      subL.textContent = tr('lifeNeedSetup');
+      hintEl.textContent = tr('foodSetHint');
       subR.textContent = '';
     } else {
-      const pct = m.monthlyLifeBudget > 0
-        ? Math.min(100, Math.max(0, Math.round((m.spentAll / m.monthlyLifeBudget) * 100)))
-        : 100;
+      const pct = Math.min(100, Math.max(0, Math.round((m.spentFood / m.foodAllocated) * 100)));
       fill.style.width = `${pct}%`;
+      subL.textContent = tr('foodAllocatedSub', { left: fmtMoney(m.foodLeft), budget: fmtMoney(m.foodAllocated) });
 
-      if (m.lifeLeft <= 0) {
+      if (m.foodLeft <= 0) {
         dailyVal.textContent = tr('lifeEmpty');
-        subL.textContent = tr('lifeAutoSub', { left: fmtMoney(m.lifeLeft), budget: fmtMoney(m.monthlyLifeBudget) });
+        hintEl.textContent = '';
         subR.textContent = '';
       } else {
         const paceToShow = (m.isCur && m.todayLeft < 0) ? m.nextDailyPace : m.dailyAllowance;
         dailyVal.textContent = tr('lifePerDay', { v: fmtMoney(paceToShow) });
-        subL.textContent = tr('lifeAutoSub', { left: fmtMoney(m.lifeLeft), budget: fmtMoney(m.monthlyLifeBudget) });
-        if (m.isCur) {
-          subR.textContent = m.todayLeft >= 0
-            ? tr('lifeTodayLeft', { v: fmtMoney(m.todayLeft) })
-            : tr('lifeTodayOver', { v: fmtMoney(Math.abs(m.todayLeft)) });
-        } else {
-          subR.textContent = `${m.mObj.days} d`;
-        }
+        hintEl.textContent = m.isCur
+          ? (m.todayLeft >= 0 ? tr('lifeTodayLeft', { v: fmtMoney(m.todayLeft) }) : tr('lifeTodayOver', { v: fmtMoney(Math.abs(m.todayLeft)) }))
+          : `${m.mObj.days} d`;
+        subR.textContent = `${pct}%`;
       }
     }
-
-    document.getElementById('still-to-pay-txt').textContent = m.stillToPay > 0
-      ? tr('stillToPay', { v: fmtMoney(m.stillToPay) })
-      : tr('allPaid');
-    const trBtn = document.getElementById('transfer-piggy-btn');
-    trBtn.textContent = tr('toPiggyBtn');
-    trBtn.style.opacity = m.realBalance > 0 ? '1' : '0.45';
   }
 
   function renderPiggy(m) {
@@ -936,6 +975,7 @@
       if (state.tab === 'budget') {
         applyWidgetOrder();
         renderHero(m);
+        renderFoodCard(m);
         renderPiggy(m);
         renderFixed(m);
         renderGoals(m);
@@ -1130,7 +1170,7 @@
   }
 
   /* ===== Modals & Actions ===== */
-  function openTxModal(kind, editId = null) {
+  function openTxModal(kind, editId = null, defaultCat = 'free') {
     txModalKind = kind;
     editingTxId = editId;
     const isExp = kind === 'exp';
@@ -1159,7 +1199,7 @@
     document.getElementById('tx-date').value = rec ? rec.isoDate : defaultDateForMonth(state.monthId);
 
     if (isExp) {
-      selectedTxCat = rec ? rec.cat : 'food';
+      selectedTxCat = rec ? rec.cat : defaultCat;
       renderTxCatChips();
       const qn = document.getElementById('tx-quick-notes');
       qn.innerHTML = getRecentNotes().map((n) => `<button type="button" class="chip-btn" data-qnote="${esc(n)}">${esc(n)}</button>`).join('');
@@ -1219,6 +1259,42 @@
     document.getElementById('sal-unmark-btn').classList.toggle('hidden', !existing);
     document.getElementById('salary-backdrop').classList.remove('hidden');
     setTimeout(() => document.getElementById('sal-modal-amt').focus(), 140);
+  }
+
+  function setFoodBudget(amount, scope = 'all') {
+    const amt = Math.max(0, round2(parseNum(amount, 0)));
+    if (!state.foodBudgets || typeof state.foodBudgets !== 'object') state.foodBudgets = {};
+    if (scope === 'all') {
+      state.settings.defaultFoodBudget = amt;
+      delete state.foodBudgets[state.monthId];
+    } else {
+      state.foodBudgets[state.monthId] = amt;
+    }
+    return amt;
+  }
+
+  function renderFoodScopeChips() {
+    const mObj = makeMonthObj(state.monthId);
+    const opts = [
+      { id: 'all', label: tr('foodScopeAll') },
+      { id: state.monthId, label: tr('foodScopeOne', { m: mObj.short, y: mObj.year }) },
+    ];
+    document.getElementById('food-scope-chips').innerHTML = opts.map((o) => `
+      <button type="button" class="chip-btn${selectedFoodScope === o.id ? ' active' : ''}" data-food-scope="${esc(o.id)}">${esc(o.label)}</button>`).join('');
+  }
+
+  function openFoodModal() {
+    const hasOverride = state.foodBudgets && Object.prototype.hasOwnProperty.call(state.foodBudgets, state.monthId);
+    selectedFoodScope = hasOverride ? state.monthId : 'all';
+    const current = getFoodBudgetFor(state.monthId);
+    document.getElementById('food-modal-title').textContent = tr('foodModalTitle');
+    document.getElementById('food-modal-sub').textContent = tr('foodModalSub');
+    document.getElementById('food-scope-lbl').textContent = tr('foodScopeLbl');
+    document.getElementById('food-save-btn').textContent = tr('saveBtn');
+    document.getElementById('food-modal-amt').value = current > 0 ? current : '';
+    renderFoodScopeChips();
+    document.getElementById('food-backdrop').classList.remove('hidden');
+    setTimeout(() => document.getElementById('food-modal-amt').focus(), 140);
   }
 
   function renderPiggyLinkChips() {
@@ -1465,8 +1541,11 @@
     // Pure question about daily budget
     if (/(сколько\s+(?:можно|осталось)|скільки\s+(?:можна|залишилось)|how\s+much|wie\s+viel)/.test(low) && !/\d/.test(low)) {
       const m = calcMonth(curM);
+      const foodPart = m.foodAllocated > 0
+        ? `${tr('foodCardTitle')}: ${fmtMoney(m.foodLeft)} (${tr('lifePerDay', { v: fmtMoney(m.dailyAllowance) })}).`
+        : `${tr('foodCardTitle')}: ${fmtMoney(m.foodLeft)}.`;
       return {
-        reply: `${tr('heroTitle')}: ${fmtMoney(m.realBalance)}. ${tr('lifeTitle')}: ${fmtMoney(m.lifeLeft)} (${tr('lifePerDay', { v: fmtMoney(m.dailyAllowance) })}).`,
+        reply: `${tr('heroTitle')}: ${fmtMoney(m.realBalance)}. ${foodPart}`,
         actions: [],
       };
     }
@@ -1485,8 +1564,18 @@
       actions.push({ type: 'mark_salary_received', amount: salMatch ? parseNum(salMatch[1]) : undefined });
     }
 
+    const isExpense = /(потратил|витратив|купил|купив|списал|spent|bought|ausgegeben)/.test(low);
+
+    const foodMatch = !isExpense && (
+      low.match(/(?:на\s+ед\w*|на\s+їж\w*|на\s+продукт\w*|food\s*budget|for\s+food|für\s+essen|essen\s*budget)[^,\d.;!?]{0,16}(\d+(?:[.,]\d+)?)/) ||
+      low.match(/(?:выдел\w*|виділ\w*|отлож\w*|відклад\w*|allocate)\s+(\d+(?:[.,]\d+)?)\s*(?:€|\$|₴|₽|евро|євро|eur)?\s*(?:на\s+ед\w*|на\s+їж\w*|на\s+продукт\w*|for\s+food|für\s+essen)/)
+    );
+    if (foodMatch) {
+      actions.push({ type: 'set_food_budget', amount: parseNum(foodMatch[1]) });
+    }
+
     const saveMatch = low.match(/(?:в\s+копилк\w*|копилк\w*|скарбнич\w*|откладыв\w*|відкладат\w*|save|sparen)[^,\d.;!?]{0,20}(\d+(?:[.,]\d+)?)/);
-    if (saveMatch && !/(коплю\s+на|збираю\s+на|save\s+for|spare\s+für|на\s+ед|на\s+їж)/.test(low)) {
+    if (saveMatch && !/(коплю\s+на|збираю\s+на|save\s+for|spare\s+für)/.test(saveMatch[0]) && !/^(?:откладыв|відкладат)[^,\d]{0,12}(?:на\s+ед|на\s+їж)/.test(saveMatch[0])) {
       actions.push({ type: 'set_piggy_plan', amount: parseNum(saveMatch[1]) });
     }
 
@@ -1523,7 +1612,6 @@
       }
     }
 
-    const isExpense = /(потратил|витратив|купил|купив|списал|spent|bought|ausgegeben)/.test(low);
     if (isExpense) {
       const pairs = [...low.matchAll(/(\d+(?:[.,]\d+)?)\s*(?:€|\$|₴|₽|евро|євро|eur)?\s*(?:на|в|за|at|on|for|bei|für)?\s*([a-zа-яёіїєґ]{2,20})?/gi)];
       pairs.forEach((p) => {
@@ -1569,9 +1657,21 @@
           state.salaryReceived[state.monthId] = { amount: round2(amt), date: todayInfo().iso };
           log.push(`✓ ${tr('salaryGot', { v: fmtMoney(amt) })}`);
         }
-      } else if (a.type === 'set_piggy_plan' || (a.type === 'set_plan' && a.save !== undefined)) {
-        const amt = round2(a.type === 'set_piggy_plan' ? a.amount : a.save);
-        if (amt >= 0) {
+      } else if (a.type === 'set_food_budget' && parseNum(a.amount, -1) >= 0) {
+        const scope = isMonthId(a.scope) ? a.scope : 'all';
+        const amt = setFoodBudget(a.amount, scope);
+        log.push(`✓ ${tr('foodCardTitle')} → ${fmtMoney(amt)}`);
+      } else if (a.type === 'set_piggy_plan' && parseNum(a.amount, -1) >= 0) {
+        const amt = round2(a.amount);
+        state.piggy.monthlyPlan = amt;
+        log.push(`✓ ${tr('piggyModalPlan')} → ${fmtMoney(amt)}`);
+      } else if (a.type === 'set_plan') {
+        if (a.food !== undefined && parseNum(a.food, -1) >= 0) {
+          const amt = setFoodBudget(a.food, 'all');
+          log.push(`✓ ${tr('foodCardTitle')} → ${fmtMoney(amt)}`);
+        }
+        if (a.save !== undefined && parseNum(a.save, -1) >= 0) {
+          const amt = round2(a.save);
           state.piggy.monthlyPlan = amt;
           log.push(`✓ ${tr('piggyModalPlan')} → ${fmtMoney(amt)}`);
         }
@@ -1690,8 +1790,9 @@
               monthId: state.monthId,
               salary: state.settings.salary,
               realBalance: m.realBalance,
-              monthlyLifeBudget: m.monthlyLifeBudget,
-              lifeLeft: m.lifeLeft,
+              plannedPersonalLeft: m.plannedPersonalLeft,
+              foodAllocated: m.foodAllocated,
+              foodLeft: m.foodLeft,
               dailyAllowance: m.dailyAllowance,
               piggyBalance: state.piggy.balance,
               piggyMonthlyPlan: state.piggy.monthlyPlan,
@@ -1822,8 +1923,12 @@
 
   // Hero Actions
   document.getElementById('salary-pill').addEventListener('click', () => { iosHaptic('light'); openSalaryModal(); });
-  document.getElementById('open-exp-btn').addEventListener('click', () => { iosHaptic('light'); openTxModal('exp'); });
+  document.getElementById('open-exp-btn').addEventListener('click', () => { iosHaptic('light'); openTxModal('exp', null, 'free'); });
   document.getElementById('open-inc-btn').addEventListener('click', () => { iosHaptic('light'); openTxModal('inc'); });
+
+  // Food Pocket Card Actions
+  document.getElementById('open-food-exp-btn').addEventListener('click', () => { iosHaptic('light'); openTxModal('exp', null, 'food'); });
+  document.getElementById('open-food-set-btn').addEventListener('click', () => { iosHaptic('light'); openFoodModal(); });
   document.getElementById('transfer-piggy-btn').addEventListener('click', () => {
     const m = calcMonth(state.monthId);
     if (m.realBalance <= 0) { showToast(tr('toastNothingTransfer')); return; }
@@ -2046,6 +2151,23 @@
     iosHaptic('light');
     saveState();
     render();
+  });
+
+  // Sheet: Food Budget Allocation
+  document.getElementById('food-close').addEventListener('click', () => document.getElementById('food-backdrop').classList.add('hidden'));
+  document.getElementById('food-backdrop').addEventListener('click', (e) => { if (e.target.id === 'food-backdrop') e.target.classList.add('hidden'); });
+  document.getElementById('food-scope-chips').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-food-scope]');
+    if (b) { selectedFoodScope = b.dataset.foodScope; iosHaptic('selection'); renderFoodScopeChips(); }
+  });
+  document.getElementById('food-save-btn').addEventListener('click', () => {
+    const amt = Math.max(0, round2(parseNum(document.getElementById('food-modal-amt').value, 0)));
+    setFoodBudget(amt, selectedFoodScope);
+    document.getElementById('food-backdrop').classList.add('hidden');
+    iosHaptic('success');
+    saveState();
+    render();
+    showToast(tr('toastSaved'));
   });
 
   // Sheet: Piggy Bank
@@ -2345,6 +2467,8 @@
       goalSchedule,
       goalChargeInMonth,
       calcMonth,
+      getFoodBudgetFor,
+      setFoodBudget,
       localAiParse,
       executeAiActions,
       ingestApplePayList,

@@ -1,0 +1,71 @@
+name: Build Unsigned iOS IPA
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build unsigned Release app for iPhone (arm64)
+        working-directory: ios
+        run: |
+          xcodebuild \
+            -project MyFinance.xcodeproj \
+            -scheme MyFinance \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            build
+
+      - name: Package MyFinance.ipa
+        working-directory: ios
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/MyFinance.app"
+          test -d "$APP_PATH"
+          test -f "$APP_PATH/Web/index.html"
+          echo "Verified bundled Web/index.html inside MyFinance.app!"
+          rm -rf Payload MyFinance.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/MyFinance.app
+          zip -qry MyFinance.ipa Payload
+          ls -lh MyFinance.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MyFinance-iOS-IPA
+          path: ios/MyFinance.ipa
+
+      - name: Publish MyFinance.ipa to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.0.0"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" ios/MyFinance.ipa --clobber
+          else
+            gh release create "$TAG" ios/MyFinance.ipa \
+              --title "My Finance iOS v1.0.0" \
+              --notes "Offline-first native iOS app (unsigned .ipa for GBox / sideloading). Includes Face ID + privacy blur, 4 local notifications, background Apple Pay Shortcuts AppIntent, Piggy Bank, Goals & Debts with advance-payment shift, live drag-and-drop, and offline + Gemini AI."
+          fi

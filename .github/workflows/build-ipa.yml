@@ -47,13 +47,18 @@ jobs:
             AD_HOC_CODE_SIGNING_ALLOWED=YES \
             build
 
-      - name: Package MyFinance.ipa
+      - name: Verify Info.plist and package MyFinance.ipa
         working-directory: ios
         run: |
           APP_PATH="build/Build/Products/Release-iphoneos/MyFinance.app"
           test -d "$APP_PATH"
           test -f "$APP_PATH/Web/index.html"
-          echo "Verified bundled Web/index.html inside MyFinance.app!"
+          plutil -p "$APP_PATH/Info.plist"
+          plutil -p "$APP_PATH/Info.plist" | grep -q 'UILaunchStoryboardName'
+          plutil -p "$APP_PATH/Info.plist" | grep -q 'NSFaceIDUsageDescription'
+          plutil -p "$APP_PATH/Info.plist" | grep -q 'UIApplicationSceneManifest'
+          plutil -p "$APP_PATH/Info.plist" | grep -q 'CFBundleDisplayName'
+          echo "Verified full Info.plist + bundled Web/index.html inside MyFinance.app!"
           rm -rf Payload MyFinance.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/MyFinance.app
@@ -66,15 +71,15 @@ jobs:
           name: MyFinance-iOS-IPA
           path: ios/MyFinance.ipa
 
-      - name: Publish MyFinance.ipa to GitHub Release
+      - name: Publish MyFinance.ipa to GitHub Release v1.0.1
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.0.0"
+          TAG="v1.0.1"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" ios/MyFinance.ipa --clobber
           else
             gh release create "$TAG" ios/MyFinance.ipa \
-              --title "My Finance iOS v1.0.0" \
-              --notes "Offline-first native iOS app (unsigned .ipa for GBox / sideloading). Includes Face ID + privacy blur, 4 local notifications, background Apple Pay Shortcuts AppIntent, Piggy Bank, Goals & Debts with advance-payment shift, live drag-and-drop, and offline + Gemini AI."
+              --title "My Finance iOS v1.0.1" \
+              --notes "Full-screen native iPhone 14 Pro / Dynamic Island fix (preserved full Info.plist with LaunchScreen, Face ID description, SceneDelegate, and myfinance:// URL scheme)."
           fi

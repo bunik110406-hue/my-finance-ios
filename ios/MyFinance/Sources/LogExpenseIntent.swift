@@ -2,22 +2,20 @@ import AppIntents
 import Foundation
 
 enum ExpenseCategoryOption: String, AppEnum {
-    case auto
     case food
     case personal
 
-    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Категория"
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Счёт списания"
 
     static var caseDisplayRepresentations: [ExpenseCategoryOption: DisplayRepresentation] = [
-        .auto: DisplayRepresentation(title: "Авто (магазины → Еда)"),
-        .food: DisplayRepresentation(title: "Еда (со счёта Еды)"),
-        .personal: DisplayRepresentation(title: "На себя (с Основного счёта)")
+        .food: DisplayRepresentation(title: "Еда", subtitle: "Списать со счёта Еды"),
+        .personal: DisplayRepresentation(title: "Основной счёт", subtitle: "Списать с Основного счёта")
     ]
 }
 
 struct LogExpenseIntent: AppIntent {
     static var title: LocalizedStringResource = "Записать трату"
-    static var description = IntentDescription("Записывает оплату (например, из Apple Pay) в My Finance: в Еду или на Основной счёт.")
+    static var description = IntentDescription("Записывает оплату Apple Pay в My Finance: со счёта Еды или с Основного счёта.")
     static var openAppWhenRun: Bool = false
 
     @Parameter(title: "Сумма")
@@ -26,7 +24,7 @@ struct LogExpenseIntent: AppIntent {
     @Parameter(title: "Продавец / Заметка", default: "Apple Pay")
     var merchant: String
 
-    @Parameter(title: "Куда записать", default: .auto)
+    @Parameter(title: "Куда записать", requestValueDialog: IntentDialog("С какого счёта списать?"))
     var category: ExpenseCategoryOption
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
@@ -37,12 +35,8 @@ struct LogExpenseIntent: AppIntent {
         let trimmedPlace = merchant.trimmingCharacters(in: .whitespacesAndNewlines)
         let place = trimmedPlace.isEmpty ? "Apple Pay" : trimmedPlace
 
-        let catValue: String?
-        switch category {
-        case .auto:     catValue = nil
-        case .food:     catValue = "food"
-        case .personal: catValue = "free"
-        }
+        let catValue: String = (category == .food) ? "food" : "free"
+        let pocketTitle: String = (category == .food) ? "Еда" : "Основной счёт"
 
         let tx = PendingApplePayTx(
             amount: (value * 100).rounded() / 100,
@@ -51,10 +45,10 @@ struct LogExpenseIntent: AppIntent {
             cat: catValue
         )
         AppStore.shared.enqueueApplePay(tx)
-        NotificationManager.shared.notifyApplePayLogged(amount: tx.amount, merchant: place)
+        NotificationManager.shared.notifyApplePayLogged(amount: tx.amount, merchant: "\(place) · \(pocketTitle)")
 
         let cur = AppStore.shared.currency
-        return .result(dialog: "Записано: −\(tx.amount) \(cur) (\(place))")
+        return .result(dialog: "Записано: −\(tx.amount) \(cur) (\(place) · \(pocketTitle))")
     }
 }
 

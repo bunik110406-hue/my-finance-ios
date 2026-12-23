@@ -887,6 +887,7 @@
     document.getElementById('set-notif-ap-sub').textContent = tr('setNotifApplePaySub');
     document.getElementById('sec-ap-lbl').textContent = tr('secApplePay');
     document.getElementById('ap-guide-html').innerHTML = tr('apGuideHtml');
+    document.getElementById('ap-open-shortcuts-btn').textContent = tr('apOpenBtn');
     document.getElementById('ap-test-btn').textContent = tr('apTestBtn');
     document.getElementById('sec-general-lbl').textContent = tr('secGeneral');
     document.getElementById('set-salary-lbl').textContent = tr('setSalary');
@@ -2363,6 +2364,12 @@
   document.getElementById('inp-notif-time').addEventListener('change', (e) => { state.ios.notifEveningTime = e.target.value || '20:30'; saveState(); });
   document.getElementById('sw-notif-monthend').addEventListener('change', (e) => { state.ios.notifMonthEnd = e.target.checked; iosHaptic('selection'); saveState(); });
   document.getElementById('sw-notif-ap').addEventListener('change', (e) => { state.ios.notifApplePay = e.target.checked; iosHaptic('selection'); saveState(); });
+  document.getElementById('ap-open-shortcuts-btn').addEventListener('click', () => {
+    iosHaptic('medium');
+    if (!postNative({ type: 'openUrl', url: 'shortcuts://' })) {
+      window.open('shortcuts://', '_blank');
+    }
+  });
   document.getElementById('ap-test-btn').addEventListener('click', () => {
     ingestApplePayList([{ amount: 1, merchant: 'Lidl (Test)', isoDate: todayInfo().iso }]);
   });

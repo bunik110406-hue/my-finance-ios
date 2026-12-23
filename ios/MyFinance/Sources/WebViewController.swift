@@ -95,6 +95,11 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
             let content = body["content"] as? String ?? "{}"
             shareBackupFile(filename: filename, content: content)
 
+        case "openUrl":
+            if let urlStr = body["url"] as? String, let url = URL(string: urlStr) {
+                UIApplication.shared.open(url)
+            }
+
         default:
             break
         }

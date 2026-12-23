@@ -47,7 +47,7 @@ jobs:
             AD_HOC_CODE_SIGNING_ALLOWED=YES \
             build
 
-      - name: Verify Info.plist and package MyFinance-v1.0.3.ipa
+      - name: Verify Info.plist and package MyFinance-v1.0.4.ipa
         working-directory: ios
         run: |
           APP_PATH="build/Build/Products/Release-iphoneos/MyFinance.app"
@@ -58,27 +58,27 @@ jobs:
           plutil -p "$APP_PATH/Info.plist" | grep -q 'NSFaceIDUsageDescription'
           plutil -p "$APP_PATH/Info.plist" | grep -q 'UIApplicationSceneManifest'
           plutil -p "$APP_PATH/Info.plist" | grep -q 'CFBundleDisplayName'
-          rm -rf Payload MyFinance-v1.0.3.ipa
+          rm -rf Payload MyFinance-v1.0.4.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/MyFinance.app
-          zip -qry MyFinance-v1.0.3.ipa Payload
-          ls -lh MyFinance-v1.0.3.ipa
+          zip -qry MyFinance-v1.0.4.ipa Payload
+          ls -lh MyFinance-v1.0.4.ipa
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MyFinance-v1.0.3-IPA
-          path: ios/MyFinance-v1.0.3.ipa
+          name: MyFinance-v1.0.4-IPA
+          path: ios/MyFinance-v1.0.4.ipa
 
-      - name: Publish MyFinance-v1.0.3.ipa to GitHub Release v1.0.3
+      - name: Publish MyFinance-v1.0.4.ipa to GitHub Release v1.0.4
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.0.3"
+          TAG="v1.0.4"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" ios/MyFinance-v1.0.3.ipa --clobber
+            gh release upload "$TAG" ios/MyFinance-v1.0.4.ipa --clobber
           else
-            gh release create "$TAG" ios/MyFinance-v1.0.3.ipa \
-              --title "My Finance iOS v1.0.3" \
-              --notes "Two main accounts (Main / Personal + dedicated big Food card), bidirectional transfers, Apple Pay AppEnum category selector (Auto / Food / Personal), and versioned IPA filename."
+            gh release create "$TAG" ios/MyFinance-v1.0.4.ipa \
+              --title "My Finance iOS v1.0.4" \
+              --notes "Simplified Apple Pay Shortcuts to 2 clean accounts (Food or Main Account — asks automatically with 2 choices), added Open Shortcuts button in Settings."
           fi

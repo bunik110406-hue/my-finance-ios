@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>My Finance — Promo Demo (10s)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100dvh;
+      background: #070A0F;
+      color: #F5F7FA;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 16px 32px;
+      gap: 16px;
+    }
+    h1 { font-size: 20px; font-weight: 700; text-align: center; }
+    p { font-size: 13.5px; color: #95A0B2; text-align: center; }
+    .player-wrap {
+      width: 100%;
+      max-width: 340px;
+      aspect-ratio: 9 / 16;
+      border-radius: 26px;
+      overflow: hidden;
+      background: #000;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.75), 0 0 0 1px rgba(48,213,200,0.28);
+    }
+    video { width: 100%; height: 100%; display: block; object-fit: cover; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      max-width: 340px;
+      padding: 14px 18px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, #30D5C8, #24B8AC);
+      color: #051314;
+      font-size: 15px;
+      font-weight: 700;
+      text-decoration: none;
+    }
+  </style>
+</head>
+<body>
+  <h1>My Finance — Promo Demo (10 сек)</h1>
+  <p>1080×1920 · 9:16 Reels / TikTok · со звуком</p>
+  <div class="player-wrap">
+    <video src="./MyFinance-Promo-Demo-10s.mp4" controls playsinline preload="auto"></video>
+  </div>
+  <a class="btn" href="./MyFinance-Promo-Demo-10s.mp4" download="MyFinance-Promo-Demo-10s.mp4">⬇ Скачать MP4 (5.1 МБ)</a>
+</body>
+</html>
